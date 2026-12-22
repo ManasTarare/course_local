@@ -62,18 +62,18 @@
 
         <div class="actions">
           <button class="button button-secondary" type="submit" name="action" value="preview">Preview course</button>
-          <button class="button button-ai" type="submit" name="action" value="ai_translate">✦ AI adapt + translate</button>
+          <button class="button button-ai" type="submit" name="action" value="glossary_translate">✦ DeepL glossary + translate</button>
         </div>
-        <p class="privacy-note"><b>Preview course</b> stays local. <b>AI adapt + translate</b> uses Gemini to suggest glossary terms and adapt idioms for your audience, then DeepL creates and applies the glossary while translating. It requires both Gemini and DeepL API keys.</p>
+        <p class="privacy-note"><b>Preview course</b> stays local. <b>DeepL glossary + translate</b> detects likely course terms locally, asks DeepL to translate them, creates or reuses a DeepL glossary, then translates the course with that glossary. Only your DeepL API key is needed. DeepL translates idioms, but does not rewrite them for cultural fit.</p>
       </form>
 
       <aside class="info-card">
         <div class="info-icon">✳</div>
         <h3>What gets translated?</h3>
-        <p>Common fields like titles, descriptions, lesson text, quiz questions, answers, captions, and alt text.</p>
+        <p>Course text including learning approaches, prerequisites, assignment prompts, deliverables, rubric criteria, quiz questions, and captions.</p>
         <hr>
         <h3>What should you review?</h3>
-        <p>AI mode can rewrite idioms and cultural text. Actual image files and embedded documents are not in a JSON upload, so their visuals remain unchanged.</p>
+        <p>The glossary helps keep selected terms consistent. It does not adapt idioms for a specific culture, analyze image meaning, or translate text embedded in image files.</p>
         <div class="info-foot">Output appears below as a readable course page.</div>
       </aside>
     </section>
@@ -85,23 +85,24 @@
           <span class="status-chip">{{ 'TRANSLATED' if count else 'PREVIEW' }}</span>
         </div>
         {% if notice %}<div class="message success">{{ notice }}</div>{% endif %}
+        {% if glossary_warning %}<div class="message warning" role="status"><strong>Translation completed without applying a glossary.</strong><br>{{ glossary_warning }}</div>{% endif %}
         {% if ai_details %}
           <div class="ai-report">
-            <h3>AI localization notes</h3>
+            <h3>Glossary term suggestions</h3>
             {% if ai_details.terms %}
-              <p class="report-label">Generated glossary terms</p>
+              <p class="report-label">Candidate terms selected locally and translated by DeepL</p>
               <ul>{% for term in ai_details.terms %}<li><span>{{ term.source }}</span><b>→</b><span>{{ term.target }}</span></li>{% endfor %}</ul>
-            {% else %}<p class="report-muted">No glossary terms were needed for this course.</p>{% endif %}
-            {% if ai_details.adaptations %}
-              <p class="report-label">Adapted idioms or culture-bound text</p>
-              {% for item in ai_details.adaptations %}
-                <div class="adaptation-item"><p><b>Source:</b> {{ item.source }}</p><p><b>Localized:</b> {{ item.result }}</p><small>{{ item.reason }}</small></div>
-              {% endfor %}
-            {% else %}<p class="report-muted">AI found no idiom or culture-bound segment requiring a special rewrite.</p>{% endif %}
+            {% else %}<p class="report-muted">No likely course terms were found, so DeepL translated without a glossary.</p>{% endif %}
           </div>
         {% endif %}
         {% set course_data = result %}
         {% include 'course_content.html' %}
+        {% if count %}
+          <div class="result-download" style="display:flex;align-items:center;gap:12px;margin:20px auto 4px;max-width:800px">
+            <button class="button button-primary" id="download-course" type="button">Download translated course</button>
+            <span style="color:#6c7b75;font-size:11px">Save this readable course page as an HTML file.</span>
+          </div>
+        {% endif %}
       </section>
     {% endif %}
     <footer>Course Localizer <span>·</span> Local prototype for course review</footer>
@@ -112,6 +113,24 @@
     const filename = document.getElementById('file-name');
     picker.addEventListener('change', () => {
       filename.textContent = picker.files.length ? picker.files[0].name : 'No file selected';
+    });
+
+    const downloadButton = document.getElementById('download-course');
+    downloadButton?.addEventListener('click', async () => {
+      const coursePage = document.querySelector('.course-page');
+      if (!coursePage) return;
+      const cssResponse = await fetch("{{ url_for('static', filename='style.css') }}");
+      const css = await cssResponse.text();
+      const courseTitle = coursePage.querySelector('h1')?.textContent?.trim() || 'translated-course';
+      const slug = courseTitle.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'translated-course';
+      const language = {{ profile.get('target_language', 'en')|tojson }};
+      const html = `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Translated course</title><style>${css}</style></head><body><main class="layout">${coursePage.outerHTML}</main></body></html>`;
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+      link.download = `${slug}.html`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     });
   </script>
 </body>

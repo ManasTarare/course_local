@@ -1,10 +1,10 @@
-# Course Localizer Web UI
+# Course Localizer
 
-A local Flask app for uploading course JSON, previewing it as HTML, and localizing it with Gemini and DeepL. The AI workflow suggests glossary terms, adapts idioms for the target audience, creates a DeepL glossary, and translates the course in one action.
+A local Flask app for previewing a course JSON file as a readable HTML page or translating it with DeepL. The combined localization action uses DeepL's text translation endpoint and glossary endpoints with one DeepL API key.
 
 ## Run on Windows
 
-Open PowerShell in this folder, then run:
+Open PowerShell in this folder:
 
 ```powershell
 py -m venv env
@@ -13,30 +13,26 @@ Copy-Item .env.example .env
 notepad .env
 ```
 
-Replace `put_your_deepl_api_key_here` in `.env` with your DeepL API key and `put_your_gemini_api_key_here` with a Gemini API key, then save. The app uses Gemini for AI analysis/adaptation and DeepL for translation and glossary creation.
-
-Set `GEMINI_MODEL` to a model available to your API account if the default is unavailable. **Preview course** is local and needs no API keys. **AI adapt + translate** requires both Gemini and DeepL keys.
+Put your DeepL API key in `.env` as `DEEPL_AUTH_KEY`, then start the app:
 
 ```powershell
 .\env\Scripts\python.exe app.py
 ```
 
-Open http://127.0.0.1:5000 in your browser. Upload a JSON course and choose **Preview course** to view it locally, or **AI adapt + translate** to generate a glossary, adapt idioms, translate with DeepL, and view the localized course. The app supports uploads up to 10 MB.
+Open http://127.0.0.1:5000. **Preview course** stays local. **DeepL glossary + translate** finds likely course terms locally, translates those candidate terms with DeepL, creates or reuses a glossary for that exact term set and language pair, then translates the course with the glossary.
 
-## AI adaptation flow
+## What the glossary does
 
-Choose **AI adapt + translate** to send the learner-facing text and audience profile to Gemini. It returns structured glossary suggestions and target-locale rewrites for idioms or culture-bound passages. The app creates a DeepL glossary from relevant suggested terms, translates the course through DeepL using that glossary, and applies the AI rewrites to the identified passages. The result page lists the suggested terms and each special adaptation so you can review what changed. Gemini structured output keeps the analysis in the fields the app expects. See [Gemini structured outputs](https://ai.google.dev/gemini-api/docs/structured-output).
+The app looks for explicit term/concept fields and repeated short phrases in learner-facing text. This local extraction is a heuristic, not an AI understanding step; review the displayed term pairs. DeepL translates the candidates and its Glossary API stores them. The translation request then includes the glossary ID so those preferred terms are applied consistently.
 
-The AI button needs both a Gemini API key and a DeepL API key. Each provider processes the text sent to it under its own service terms and billing. Actual image pixels and non-JSON attachments are not included in this first version: JSON image paths remain references, while fields such as `alt_text` can be translated. To analyze or generate image assets, include them in an uploaded course bundle and add a visual-asset workflow. Google recommends storing the Gemini key in an environment variable; this app reads it from `.env`. See [Gemini API key guidance](https://ai.google.dev/gemini-api/docs/generate-content/api-key).
+Glossaries are reused when the same course terms and language pair are processed again. DeepL's API v2 glossary entries are not edited in place by this app; a changed term set gets a separate glossary. If the account reaches its glossary limit, remove unused glossaries in your DeepL account before retrying.
 
-To try the idiom path, upload `sample_idiom_course.json`, set source language to `EN`, target language to `PT`, locale to `pt-PT`, and choose **AI adapt + translate**. The AI should provide a meaning-preserving Portuguese adaptation of the bird-in-the-hand proverb and show its reasoning in the localization notes. AI wording can vary, so review it before publishing.
+DeepL can translate idioms, but this workflow does not choose culturally equivalent sayings or rewrite examples for a particular audience. Review idioms and cultural references before publishing.
 
-## Course JSON fields
+## Course content and downloads
 
-The app retains the uploaded JSON structure and translates string values under these keys by default: `title`, `description`, `body`, `content`, `text`, `question`, `answer`, `options`, `caption`, `alt_text`, `transcript`, `example`, `feedback`, and `hint`. Add your course's text-bearing keys to `TEXT_FIELDS` in `app.py` if needed.
-
-The HTML view renders nested objects, arrays, and text into course sections and cards. It shows image/file references as asset labels; it does not upload image files or embed them. Review examples, assets, units, links, and assessments with a person familiar with the target locale.
+The app preserves the JSON structure and translates learner-facing fields, including titles, descriptions, lessons, prerequisites, prompts, rubric criteria, questions, captions, and alt text. It renders the result as a course page and offers a standalone HTML download. JSON image paths remain references; the app does not inspect image pixels or translate text embedded inside image files.
 
 ## API key and privacy
 
-Keep your key in `.env`; do not paste it into source code or share it. Previewing only reads the uploaded file locally. Choosing translation sends text fields to DeepL. The development server binds to `127.0.0.1`, so it is intended for local use.
+Keep the API key in `.env`; do not commit that file. Preview only reads the uploaded JSON locally. Translation sends selected text to DeepL. The development server binds to `127.0.0.1` for local use.
